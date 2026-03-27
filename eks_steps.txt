@@ -1,0 +1,85 @@
+We will use eksctl to automate the VPC, Subnets, and IAM OIDC provider.
+
+Create cluster.yaml:
+
+YAML
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+metadata:
+  name: kubeheal-eks
+  region: us-east-1
+managedNodeGroups:
+  - name: ai-nodes
+    instanceType: t3.medium
+    desiredCapacity: 2
+    volumeSize: 20
+# This part is CRITICAL for the AI to talk to AWS
+iam:
+  withOIDC: true 
+Spin up the cluster:
+
+Bash
+eksctl create cluster -f cluster.yaml
+Phase 2: Security & Permissions (The "Arms" of the AI)
+In Minikube, we used a simple ServiceAccount. In AWS, the AI needs a Policy to interact with the Cluster.
+
+Create the IAM Policy (healing-policy.json):
+
+JSON
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "pods:delete",
+                "pods:get",
+                "pods:list"
+            ],
+            "Resource": "arn:aws:eks:*:*:pod/*"
+        }
+    ]
+}
+Attach the Policy to a ServiceAccount via eksctl:
+This command creates the IAM Role and links it to your Kubernetes pod automatically.
+
+Bash
+eksctl create iamserviceaccount \
+    --name kubeheal-sa \
+    --namespace multi-tier-app \
+    --cluster kubeheal-eks \
+    --attach-policy-arn arn:aws:iam::your-account-id:policy/healing-policy \
+    --approve
+Phase 3: The "Sensory System" (Prometheus & CloudWatch)
+On EKS, we use Helm for Prometheus, but we also enable CloudWatch Container Insights for hardware-level logs.
+
+Install Prometheus Stack:
+
+Bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm install prometheus prometheus-community/kube-prometheus-stack --namespace monitoring --create-namespace
+Enable CloudWatch Metrics (Optional but Professional):
+
+Bash
+eksctl utils install-cloudwatch-bundle --cluster kubeheal-eks --approve
+Phase 4: Deploying the Application & AI
+Update your kubeheal-ai.yaml to use the new serviceAccountName: kubeheal-sa.
+
+Create the Namespace:
+
+Bash
+kubectl create namespace multi-tier-app
+Apply your Manifests:
+
+Bash
+kubectl apply -f k8s_manifests/
+Phase 5: Verification (The "Moment of Truth")
+Check Logs:
+
+Bash
+kubectl logs -l app=kubeheal -n multi-tier-app
+Access Grafana (AWS LoadBalancer):
+
+Bash
+kubectl patch svc prometheus-grafana -n monitoring -p '{"spec": {"type": "LoadBalancer"}}'
+kubectl get svc -n monitoring # Use the External-IP in your browser

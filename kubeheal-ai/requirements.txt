@@ -1,0 +1,5 @@
+kubernetes
+scikit-learn==1.3.2
+pandas
+joblib
+numpy

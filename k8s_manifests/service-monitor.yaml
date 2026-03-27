@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: multi-tier-app-monitor
+  namespace: monitoring  # The Prometheus Operator looks here
+  labels:
+    release: prometheus   # This MUST match the name of your Helm release
+spec:
+  selector:
+    matchLabels:
+      app: backend        # This matches the label in your backend-service.yaml
+  namespaceSelector:
+    matchNames:
+      - multi-tier-app    # This is the namespace where your app lives
+  endpoints:
+  - port: http            # This must match the 'name' of the port in your service
+    interval: 15s         # How often Prometheus should "scrape" data
